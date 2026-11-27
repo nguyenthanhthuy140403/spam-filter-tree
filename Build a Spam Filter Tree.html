@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Build a Spam Filter Tree</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+/* VOICE: friendly classroom explainer; hands-on, plain words, no jargon until it's earned.
+   IDEA: a generic email client; the question splits the inbox into two folders and the filter rule grows beside it.
+   PICTURE: inbox rows with Spam / Normal labels splitting live into two folders, the tree as the filter rules panel.
+   COLOUR and TYPE: white mail panes on cool grey, link blue accent, red spam label, blue normal label; Inter throughout (matches the deck).
+   LAYOUT: app bar on top; folders left, rules + test-an-email right; mess meter band below; stacks under 900px. */
+:root{color-scheme:light dark;
+--bg:light-dark(#F1F3F6,#0F172A);--panel:light-dark(#FFFFFF,#1E293B);--ink:light-dark(#1F2328,#F1F5F9);--soft:light-dark(#5F6368,#A7B1C2);
+--line:light-dark(#DADCE0,#334155);--sp:#EA4335;--ok:#AECBFA;--leaf:light-dark(#1A73E8,#8AB4F8);--rust:light-dark(#C5221F,#F28B82);--band:light-dark(#E8F0FE,#162033)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 'Inter',Arial,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:'Inter',Arial,sans-serif;font-weight:600;line-height:1.05;margin:0;text-wrap:balance}
+h1{font-size:clamp(28px,3.4vw,40px)}h2{font-size:26px}h3{font-size:20px}
+.band{padding:clamp(24px,3.5vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.lead{max-width:68ch;color:var(--soft);margin:12px 0 0}
+.bench{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:28px;margin-top:28px;align-items:start}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:0;padding:20px}
+.small{font-size:14px;color:var(--soft)}
+.qs{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}
+.qbtn{font:700 16px 'Inter',Arial,sans-serif;min-height:44px;padding:10px 16px;border-radius:0;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer;border-radius:0}
+.qbtn[aria-pressed=true]{background:var(--band);border-color:var(--leaf);color:var(--leaf)}
+.qbtn:disabled{opacity:.4;cursor:not-allowed}
+button:focus-visible,input:focus-visible{outline:3px solid var(--sp);outline-offset:2px}
+.piles{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:6px}
+.pile{background:var(--bg);border-radius:0;padding:12px;min-height:150px}
+.pile h3{font-size:18px;margin-bottom:8px}
+.mails{display:flex;flex-wrap:wrap;gap:6px}
+.mails{flex-direction:column;flex-wrap:nowrap;gap:0;border:1px solid var(--line);border-radius:0;overflow:hidden;background:var(--panel)}
+.m{display:flex;align-items:center;gap:8px;font-size:13px;line-height:1.3;padding:8px 10px;border-bottom:1px solid var(--line);color:var(--ink)}
+.m:last-child{border-bottom:0}
+.m .t{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.m .lb{flex:none;font-size:12px;font-weight:700;padding:0}
+.m.s .lb{color:#C5221F}.m.o .lb{color:#1967D2}
+.m.s{box-shadow:inset 3px 0 0 var(--sp)}.m.o{box-shadow:inset 3px 0 0 var(--ok)}
+.meter{height:10px;border-radius:0;background:var(--line);margin:10px 0 4px;overflow:hidden}
+.meter i{display:block;height:100%;background:var(--rust)}
+.score{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-top:16px}
+.score .num{font-family:'Inter',Arial,sans-serif;font-size:clamp(30px,4vw,40px);font-weight:600;color:var(--leaf);line-height:1}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:14px}
+.act{font:600 16px 'Inter',Arial,sans-serif;min-height:44px;padding:10px 18px;border-radius:0;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+.act.primary{background:var(--leaf);border-color:var(--leaf);color:var(--bg)}
+.act:disabled{opacity:.45;cursor:not-allowed}
+.msg{min-height:1.5em;font-weight:600;color:var(--leaf);margin:10px 0 0}
+.tree ul{list-style:none;margin:0;padding-left:20px;border-left:2px solid var(--line)}
+.tree>div>ul{padding-left:0;border:0}
+.tree li{margin:6px 0}
+.node{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:0;padding:6px 12px;background:var(--panel);color:var(--ink);font:600 15px 'Inter',Arial,sans-serif;min-height:40px;cursor:pointer;text-align:left}
+.node.leaf.s{background:var(--sp);color:#1E2A24}.node.leaf.o{background:var(--ok);color:#1E2A24}
+.node.sel{outline:3px solid var(--leaf);outline-offset:2px}
+.node.path{box-shadow:0 0 0 4px var(--leaf)}
+.br{font-size:13px;font-weight:700;color:var(--soft);margin-right:6px}
+.test label{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}
+.test input{width:22px;height:22px;accent-color:var(--leaf)}
+.verdict{font-family:'Inter',Arial,sans-serif;font-size:28px;font-weight:600;margin:8px 0 0}
+.ent{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:center;margin-top:20px}
+input[type=range]{width:100%;accent-color:var(--leaf);height:44px}
+.crate{display:flex;flex-wrap:wrap;gap:8px;min-height:40px}
+.env{vertical-align:-3px}
+.crate span{width:34px;height:26px;border-radius:0;border:1px solid #1F2328;background:var(--ok)}
+.crate span.s{background:var(--sp)}
+.fig{position:relative;aspect-ratio:2/1;min-height:200px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.big{font-family:'Inter',Arial,sans-serif;font-size:clamp(30px,4vw,40px);font-weight:600;line-height:1}
+.key{display:inline-block;width:18px;height:14px;border-radius:0;border:2px solid #1E2A24;vertical-align:-2px;margin:0 6px 0 0}
+footer{color:var(--soft);font-size:14px}
+.appbar{background:var(--panel);border-bottom:1px solid var(--line);padding:10px max(5vw,16px)}
+.ab{display:flex;align-items:center;gap:20px}
+.logo{font-weight:700;font-size:18px;color:var(--leaf)}
+.search{flex:1;max-width:520px;background:var(--bg);border-radius:0;padding:10px 18px;color:var(--soft);font-size:15px}
+@media(max-width:600px){.ab .small{display:none}}
+h1,h2,h3{letter-spacing:-.5px}
+@media(max-width:900px){.bench,.ent{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:520px){.piles{grid-template-columns:1fr}.m{width:calc(50% - 3px)}}
+@media(prefers-reduced-motion:no-preference){.meter i{transition:width .25s}.m{animation:in .3s ease-out both}@keyframes in{from{opacity:0;transform:translateY(6px)}}}
+</style>
+</head>
+<body>
+<div class="appbar"><div class="wrap ab"><span class="logo">Inbox Lab</span><span class="small">CSCI 3052U · decision trees</span></div></div>
+<header class="band" style="padding-bottom:0"><div class="wrap">
+<h1>Spam filter demo</h1>
+<p class="lead">12 emails (<svg class="env" viewBox="0 0 56 40" width="22" height="16" aria-hidden="true"><rect x="2" y="2" width="52" height="36" fill="#EA4335" stroke="#1F2328" stroke-width="3"/><path d="M2 3 L28 23 L54 3" fill="none" stroke="#1F2328" stroke-width="3" stroke-linejoin="round"/></svg> 6 spam, <svg class="env" viewBox="0 0 56 40" width="22" height="16" aria-hidden="true"><rect x="2" y="2" width="52" height="36" fill="#AECBFA" stroke="#1F2328" stroke-width="3"/><path d="M2 3 L28 23 L54 3" fill="none" stroke="#1F2328" stroke-width="3" stroke-linejoin="round"/></svg> 6 normal). Pick a question, see how the inbox splits.</p>
+</div></header>
+
+<main class="band"><div class="wrap">
+<div class="bench">
+<div class="card">
+<p class="small" id="pileLbl" style="margin:0"></p>
+<div class="qs" role="group" aria-label="Question to ask" id="qs"></div>
+<div class="piles" id="piles"></div>
+<div class="score"><span class="num" id="pct">–</span><span id="pctLbl">of the mess cleaned up</span></div>
+<div class="row">
+<button class="act primary" id="ask">Ask this question</button>
+<button class="act" id="best">Computer’s pick</button>
+<button class="act" id="undo">Undo</button>
+<button class="act" id="reset">Start over</button>
+</div>
+<p class="msg" id="msg" aria-live="polite"></p>
+</div>
+
+<div style="display:grid;gap:20px">
+<div class="card tree"><h3 style="margin-bottom:10px">Tree <span class="small" style="font-family:'Inter',Arial,sans-serif;font-weight:400">(click a box to work on it)</span></h3><div id="tree"></div><p class="small" id="acc" style="margin:10px 0 0"></p></div>
+<div class="card test"><h3 style="margin-bottom:6px">Test a new email</h3>
+
+<label><input type="checkbox" id="tK"> I know the sender</label>
+<label><input type="checkbox" id="tL" checked> It has a link</label>
+<label><input type="checkbox" id="tF"> It says “FREE”</label>
+<p class="verdict" id="verdict" aria-live="polite"></p>
+<p class="small" id="vpath" style="margin:2px 0 0"></p>
+</div>
+</div>
+</div>
+</div></main>
+
+<section class="band" style="background:var(--band)"><div class="wrap">
+<h2>Mess meter</h2>
+<p class="lead">This “mess” is called <b>entropy</b>: 0 = all the same, 1 = 50/50.</p>
+<div class="ent">
+<div class="card">
+<label for="nS" class="small">Spam in a pile of 10: <b id="nSv">5</b></label>
+<input type="range" id="nS" min="0" max="10" step="1" value="5">
+<div class="crate" id="crate" aria-hidden="true"></div>
+<p style="margin:16px 0 0"><span class="big" id="hv">1.00</span> <span id="hword">total coin flip</span></p>
+</div>
+<div class="card"><div class="fig" id="curveFig"><svg id="curve" role="img" aria-label="Mess curve: zero when the pile is all normal or all spam, highest at an even split"></svg></div></div>
+</div>
+</div></section>
+
+<footer class="band"><div class="wrap">
+<p>How the score works: (mess before − average mess of the two new piles, weighted by their size) ÷ mess before. With the full inbox the mess before is exactly 1, so 35% means an information gain of 0.35. Mess (entropy) of a pile = −Σ p·log₂p over its kinds.</p>
+<p>Example emails are made up for illustration. Companion to the talk “Decision Trees: how a computer plays 20 Questions”, CSCI 3052U, Fall 2026.</p>
+</div></footer>
+
+<script>
+{
+const E=[["Mom: dinner on Sunday?",1,0,0,0],["Prof: assignment feedback",1,1,0,0],["Friend: trip photos",1,1,0,0],["Boss: meeting at 3pm",1,0,0,0],
+["Gym: FREE yoga class",1,1,1,0],["Friend (hacked): FREE gift card",1,1,1,1],["You WON a FREE cruise!",0,1,1,1],["Claim your FREE iPhone",0,1,1,1],
+["FREE money, act fast",0,1,1,1],["Your package is on hold",0,1,0,1],["Verify your bank account",0,1,0,1],["New neighbour: hi, I’m Sam",0,0,0,0]];
+const Q=[{k:1,q:"From someone I know?",s:"know sender"},{k:2,q:"Has a link?",s:"link"},{k:3,q:"Says “FREE”?",s:"FREE"}];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const H=(s,o)=>{const n=s+o;let h=0;for(const c of [s,o])if(c&&c<n){const p=c/n;h-=p*Math.log2(p)}return h};
+const cnt=idx=>{let s=0;for(const i of idx)s+=E[i][4];return[s,idx.length-s]};
+const f2=x=>x.toFixed(2);
+let root,sel,hist=[],pick=0,nodes=[];
+const mk=(idx,used)=>({idx,used,q:null,yes:null,no:null});
+function init(){root=mk(E.map((_,i)=>i),[]);sel=root;hist=[];pick=0;$("msg").textContent="";render()}
+function leaves(n,a=[]){if(n.q===null)a.push(n);else{leaves(n.yes,a);leaves(n.no,a)}return a}
+function maj(n){const[s,o]=cnt(n.idx);return s>o?1:o>s?0:(n.pm??0)}
+function evalQ(n,qi){const k=Q[qi].k,y=n.idx.filter(i=>E[i][k]),no=n.idx.filter(i=>!E[i][k]);const[s,o]=cnt(n.idx),[ys,yo]=cnt(y),[ns,no_]=cnt(no);
+ const h0=H(s,o),hy=H(ys,yo),hn=H(ns,no_),after=(y.length*hy+no.length*hn)/n.idx.length;return{y,no,h0,hy,hn,gain:h0-after,pct:h0?(h0-after)/h0:0}}
+function avail(n){return Q.map((_,i)=>i).filter(i=>!n.used.includes(i))}
+function bestQ(n){let b=null;for(const i of avail(n)){const e=evalQ(n,i);if(!b||e.gain>b.e.gain+1e-9)b={i,e}}return b}
+function route(f){const p=[];let n=root;while(n){p.push(n);if(n.q===null)break;n=f[Q[n.q].k]?n.yes:n.no}return p}
+function accuracy(){let ok=0;for(const e of E){const p=route(e);if(maj(p[p.length-1])===e[4])ok++}return ok}
+const mailHTML=i=>`<div class="m ${E[i][4]?"s":"o"}"><span class="t">${esc(E[i][0])}</span><span class="lb">${E[i][4]?"Spam":"Normal"}</span></div>`;
+function pileHTML(t,idx,h){const[s,o]=cnt(idx);return`<div class="pile"><h3>${t}</h3><div class="mails">${idx.map(mailHTML).join("")}</div><div class="meter"><i style="width:${h*100}%"></i></div><div class="small">${s} spam · ${o} normal · mess ${f2(h)}${idx.length&&h===0?" (sorted)":""}</div></div>`}
+function render(){
+ const[s,o]=cnt(sel.idx),pure=!s||!o,done=sel.q!==null,av=avail(sel);
+ if(!av.includes(pick))pick=av[0]??0;
+ $("pileLbl").textContent=`Working on: ${sel===root?"the whole inbox":"a pile of "+sel.idx.length}: ${s} spam, ${o} normal (mess ${f2(H(s,o))})`;
+ $("qs").innerHTML=Q.map((q,i)=>`<button class="qbtn" data-q="${i}" aria-pressed="${i===pick&&!pure&&!done}" ${pure||done||!av.includes(i)?"disabled":""}>${q.q}</button>`).join("");
+ const off=pure||done||!av.length;
+ $("ask").disabled=off;$("best").disabled=off;$("undo").disabled=!hist.length;
+ if(off){$("piles").innerHTML=pileHTML(done?"This pile already has a question":pure?"This pile is sorted":"No questions left",sel.idx,H(s,o)).replace('class="pile"','class="pile" style="grid-column:1/-1"');
+  $("pct").textContent="–";$("pctLbl").textContent=done?"pick another pile in the tree":pure?"nothing left to ask here":"every question is used on this path"}
+ else{const e=evalQ(sel,pick);$("piles").innerHTML=pileHTML("Folder: Yes",e.y,e.hy)+pileHTML("Folder: No",e.no,e.hn);
+  $("pct").textContent=Math.round(e.pct*100)+"%";$("pctLbl").textContent=`of the mess cleaned up (information gain ${f2(e.gain)})`;
+  $("ask").disabled=!e.y.length||!e.no.length}
+ const t=[$("tK").checked,$("tL").checked,$("tF").checked],feat=[null,+t[0],+t[1],+t[2]],pth=route(feat),leaf=pth[pth.length-1];
+ nodes=[];
+ const nodeHTML=(n,br)=>{const[a,b]=cnt(n.idx),k=nodes.push(n)-1;const lab=n.q!==null?Q[n.q].q:`${maj(n)?"Spam":"Not spam"} · ${a}s ${b}n`;
+  return`<li>${br?`<span class="br">${br}</span>`:""}<button class="node${n.q===null?" leaf "+(maj(n)?"s":"o"):""}${n===sel?" sel":""}${pth.includes(n)?" path":""}" data-k="${k}">${lab}</button>${n.q!==null?`<ul>${nodeHTML(n.yes,"yes")}${nodeHTML(n.no,"no")}</ul>`:""}</li>`};
+ $("tree").innerHTML=`<ul>${nodeHTML(root,"")}</ul>`;
+ const L=leaves(root).length,acc=accuracy();
+ $("acc").textContent=`${L} ${L>1?"leaves":"leaf"} · ${acc} of 12 training emails sorted correctly${acc===12?" · perfect here, but did it learn a rule or memorise?":""}`;
+ $("verdict").textContent=maj(leaf)?"→ Spam":"→ Not spam";$("verdict").style.color=maj(leaf)?"var(--rust)":"var(--leaf)";
+ $("vpath").textContent=root.q===null?"The tree has no questions yet, so it just guesses the most common kind.":pth.slice(0,-1).map(n=>`${Q[n.q].q} ${feat[Q[n.q].k]?"yes":"no"}`).join(" → ");
+}
+$("qs").addEventListener("click",e=>{const b=e.target.closest("button[data-q]");if(!b||b.disabled)return;pick=+b.dataset.q;render()});
+$("tree").addEventListener("click",e=>{const b=e.target.closest("button[data-k]");if(!b)return;sel=nodes[+b.dataset.k];render()});
+$("best").onclick=()=>{const b=bestQ(sel);if(!b)return;pick=b.i;render();$("msg").textContent=`Computer picks “${Q[b.i].q}” (${Math.round(b.e.pct*100)}%).`};
+$("ask").onclick=()=>{const e=evalQ(sel,pick);if(!e.y.length||!e.no.length)return;const m=maj(sel),u=[...sel.used,pick];
+ sel.q=pick;sel.yes=mk(e.y,u);sel.no=mk(e.no,u);sel.yes.pm=sel.no.pm=m;hist.push(sel);
+ let next=null,bg=1e-9;for(const n of leaves(root)){const b=bestQ(n);if(b&&b.e.gain>bg){bg=b.e.gain;next=n}}
+ $("msg").textContent=next?"Done. Next mixed pile selected.":"No more useful questions. Tree finished.";
+ sel=next||sel;render()};
+$("undo").onclick=()=>{const n=hist.pop();if(!n)return;n.q=n.yes=n.no=null;sel=n;$("msg").textContent="Undone.";render()};
+$("reset").onclick=init;
+for(const id of ["tK","tL","tF"])$(id).onchange=render;
+/* mess meter */
+const curve=$("curve");
+function drawCurve(){const W=curve.clientWidth,Hh=curve.clientHeight;if(!W)return;const n=+$("nS").value,p=n/10,h=H(n,10-n);
+ const X=v=>40+v*(W-60),Y=v=>Hh-34-v*(Hh-54);let d="";for(let i=0;i<=100;i++){const q=i/100;d+=(i?"L":"M")+X(q).toFixed(1)+" "+Y(H(q,1-q)).toFixed(1)}
+ curve.innerHTML=`<line x1="40" y1="${Y(0)}" x2="${W-20}" y2="${Y(0)}" stroke="var(--soft)" stroke-width="2"/><line x1="40" y1="${Y(0)}" x2="40" y2="${Y(1)}" stroke="var(--soft)" stroke-width="2"/>
+ <text x="32" y="${Y(1)+4}" font-size="13" fill="var(--soft)" text-anchor="end">1</text><text x="32" y="${Y(0)+4}" font-size="13" fill="var(--soft)" text-anchor="end">0</text>
+ <text x="${X(0)}" y="${Hh-12}" font-size="13" fill="var(--soft)">all normal</text><text x="${X(1)}" y="${Hh-12}" font-size="13" fill="var(--soft)" text-anchor="end">all spam</text>
+ <path d="${d}" fill="none" stroke="var(--leaf)" stroke-width="3"/><line x1="${X(p)}" x2="${X(p)}" y1="${Y(0)}" y2="${Y(h)}" stroke="var(--ink)" stroke-dasharray="4 4"/>
+ <circle cx="${X(p)}" cy="${Y(h)}" r="9" fill="#EA4335" stroke="#1E2A24" stroke-width="2"/>`}
+function meter(){const n=+$("nS").value,h=H(n,10-n);$("nSv").textContent=n;$("hv").textContent=f2(h);
+ $("hword").textContent=h===0?"not messy at all":h>0.95?"total coin flip":h>0.6?"pretty messy":"a bit messy";
+ $("crate").innerHTML=Array.from({length:10},(_,i)=>`<svg class="env" viewBox="0 0 56 40" width="44" height="32" aria-hidden="true"><rect x="2" y="2" width="52" height="36" fill="${i<n?"#EA4335":"#AECBFA"}" stroke="#1F2328" stroke-width="3"/><path d="M2 3 L28 23 L54 3" fill="none" stroke="#1F2328" stroke-width="3" stroke-linejoin="round"/></svg>`).join("");drawCurve()}
+$("nS").oninput=meter;
+const ro=new ResizeObserver(drawCurve);ro.observe(curve);
+init();meter();
+}
+</script>
+</body>
+</html>
